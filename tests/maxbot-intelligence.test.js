@@ -64,7 +64,7 @@ test('formulário direto depende da intenção e portal permanece disponível',(
 test('identidade nova é transparente e assinaturas antigas são normalizadas',()=>{
  const old='🔹 MaxBot | Assistente virtual do Edifício Monções\n\nBom dia!';
  const expected=MAXBOT_WHATSAPP_SIGNATURE+'\n\nBom dia!';
- assert.match(MAXBOT_WHATSAPP_SIGNATURE,/Agente virtual de Gestão Condominial/);
+ assert.match(MAXBOT_WHATSAPP_SIGNATURE,/Inteligência do Monções/);
  assert.equal(identifyAutomatedWhatsAppMessage(old),expected);
  assert.equal(identifyAutomatedWhatsAppMessage(expected),expected);
 });
@@ -93,9 +93,15 @@ test('API revisa a resposta sem encadear rascunho rejeitado',async()=>{
   assert.equal(captured[1].previous_response_id,'resp_prior');
   assert.equal(captured[1].input,captured[0].input);
   assert.equal(res.body.thread_id,'resp_accepted');
-  assert.equal(res.headers['X-MaxBot-Intelligence'],'3.0-20261205');
+  assert.equal(res.headers['X-MaxBot-Intelligence'],'3.1-20261205');
  } finally {
   globalThis.fetch=old; if(key===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=key;
   if(model===undefined)delete process.env.OPENAI_MODEL;else process.env.OPENAI_MODEL=model;
  }
+});
+
+test('3.1 preserves old signature compatibility and requires equal, safe administrative guidance',()=>{
+ assert.equal(identifyAutomatedWhatsAppMessage('🔹 MaxBot | Agente virtual de Gestão Condominial\n\nOlá'),MAXBOT_WHATSAPP_SIGNATURE+'\n\nOlá');
+ assert.equal(MAXBOT_WHATSAPP_SIGNATURE,'🔹 MaxBot | Inteligência do Monções');
+ for(const phrase of ['Não intimide','prazo razoável e proporcional','não exerce poder de polícia','PRIMEIRO a ação imediata','Não é obrigação','Comissão Fiscal','22h–8h','22h–7h','não possui serviço de fiscalização presencial 24 horas']) assert.ok(MAXBOT_SYSTEM_PROMPT.includes(phrase),phrase);
 });
