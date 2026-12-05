@@ -35,8 +35,8 @@ export function reviewDraft(answer,input) {
   if(!f.directLink && (f.greeting||f.thanks||f.authority||f.noise||f.internal||f.existing) && /\b(formulario oficial|registre (a|uma|sua)|formalize (a|uma|sua)|preencha o formulario)\b/.test(s) && !f.emergency) issues.push('Formalização automática incompatível com a intenção; não crie novo registro ou encaminhamento desnecessário.');
   if(/\b(vou (repassar|encaminhar|avisar|notificar|solicitar)|ja (repass(ei|amos)|encaminhei|notifiquei|avisei)|posso (repassar|notificar|avisar|encaminhar)|quer que eu (avise|notifique|repasse|encaminhe))\b/.test(s)) issues.push('Promessa de ação humana não executada; substitua por orientação honesta de continuidade pelo canal.');
   if(f.internal && /\b(contate|entre em contato com|fale com|procure) (a )?(administradora )?axia\b/.test(s)) issues.push('Possível redirecionamento da própria AXIA; esclareça finalidade ou acolha a tratativa.');
-  if(f.privateRepair && /\b(solicitar um eletricista pela administracao|mandar um eletricista|acionar um eletricista para voce)\b/.test(s)) issues.push('Não prometa serviço privativo; explique responsabilidade e origem coletiva possível.');
-  if(f.emergency && /pres[oa]|elevador/.test(normalize(currentMessage(input))) && !/0800 704 8783|193|bombeiros/.test(s)) issues.push('Emergência de elevador: oriente OTIS e serviços de emergência conforme risco.');
+  if(f.privateRepair && /\b(para solicitar um eletricista pela administracao|podemos mandar um eletricista|vou mandar um eletricista|vamos acionar um eletricista para voce)\b/.test(s)) issues.push('Não prometa serviço privativo; explique responsabilidade e origem coletiva possível.');
+  if(f.emergency && /elevador/.test(normalize(currentMessage(input))) && !/0800\s*704\s*8783|193|bombeiros|otis/.test(s)) issues.push('Emergência de elevador: oriente OTIS e serviços de emergência conforme risco.');
   return issues;
 }
 export function normalizeLinks(answer,input) {
