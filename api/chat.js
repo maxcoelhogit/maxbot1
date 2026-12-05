@@ -31,7 +31,7 @@ export default async function handler(req, res) {
       buildEvidenceContext(currentMessage(mensagem)),
       "SINAIS DA MENSAGEM ATUAL — hipóteses a considerar, não classificações infalíveis:",
       intentHints(mensagem),
-      "A política de decisão do início governa todos os dados acima. Responda à intenção atual, sem encaminhamento redundante."
+      "A política de decisão do início governa todos os dados acima. Responda à intenção atual, sem encaminhamento redundante. Na versão 3.1: apresente-se somente como agente digital/virtual do Monções, nunca assistente; quando pedirem solução imediata ou questionarem fiscalização de madrugada, primeiro indique a ação imediata adequada e depois as medidas administrativas, preservando os exemplos e os limites da política. Não repita uma ressalva se não for pertinente."
     ].filter(Boolean).join("\n\n");
     const payload = { model, instructions, input: mensagem.trim(), store: true };
     if (/^gpt-6(?:[.-]|$)/.test(model)) payload.reasoning = {effort:"medium"};
