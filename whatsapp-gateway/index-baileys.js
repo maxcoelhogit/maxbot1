@@ -14,6 +14,7 @@ import path from "path";
 import { identifyAutomatedWhatsAppMessage } from "./message-identity.js";
 import { describeMedia, createMediaProcessor, createChatQueue } from "./media-transport.js";
 import { mediaFailureMessage } from "./media-format.js";
+import { createAdministrativeReceipt } from "./administrative-receipt.js";
 
 const PORT = Number(process.env.PORT || 3000);
 const MAXBOT_API_URL = process.env.MAXBOT_API_URL || "https://maxbot-gamma.vercel.app/api/chat";
@@ -27,7 +28,7 @@ const HUMAN_PAUSE_MINUTES = Number(process.env.HUMAN_PAUSE_MINUTES || 30);
 
 const logger = P({ level: process.env.BAILEYS_LOG_LEVEL || "silent" });
 const app = express();
-app.use(express.json());
+
 
 let sock = null;
 let latestQr = null;
@@ -36,6 +37,14 @@ let authenticated = false;
 let selfId = null;
 let reconnectTimer = null;
 let openedAt = 0;
+
+const adminReceipt = createAdministrativeReceipt({
+  token: process.env.MON_RECEIPT_TOKEN || "",
+  directory: "/data/moncoes-admin-receipts-v1",
+  getSocket: () => whatsappReady && authenticated ? sock : null
+});
+adminReceipt.install(app, express.json);
+app.use(express.json());
 
 const pendingBotSends = new Map();
 const enqueueIncoming = createChatQueue();
@@ -282,6 +291,7 @@ async function handleMessage(message, upsertType) {
   try {
     const jid = message?.key?.remoteJid;
     if (isIgnoredJid(jid)) return;
+    if (adminReceipt.isOwnEcho(message)) return;
 
     const media = MEDIA_ENABLED ? describeMedia(message) : null;
     const body = media?.blocked === "view_once" ? "" : extractText(message.message);
