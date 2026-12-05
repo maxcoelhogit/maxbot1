@@ -236,3 +236,23 @@ test('media reasoning does not retry quota failures',async()=>{
   assert.equal(res.statusCode,429);assert.equal(calls,2);
  }finally{globalThis.fetch=old;for(const [k,v] of [['OPENAI_API_KEY',prev.key],['MAXBOT_MEDIA_TOKEN',prev.token]]){if(v===undefined)delete process.env[k];else process.env[k]=v;}}
 });
+
+
+test('voice without caption is treated as the current user question, not as a document awaiting instructions',async()=>{
+ const prev={key:process.env.OPENAI_API_KEY,token:process.env.MAXBOT_MEDIA_TOKEN},old=globalThis.fetch;
+ process.env.OPENAI_API_KEY='test-key';process.env.MAXBOT_MEDIA_TOKEN=token;
+ let reasoning=false;
+ globalThis.fetch=async(url,opts)=>{
+  if(String(url).includes('docs.google.com'))return {ok:false,status:503};
+  if(String(url).includes('/audio/transcriptions'))return {ok:true,status:200,json:async()=>({text:'O código é oito três dois. Pode repetir o código?'})};
+  const p=JSON.parse(opts.body);reasoning=true;
+  assert.match(p.input[0].content[0].text,/Pode repetir o código/);
+  assert.doesNotMatch(p.input[0].content[0].text,/Anexo enviado sem legenda/);
+  assert.match(p.instructions,/mensagem atual do interlocutor/);
+  return output('O código é 832.','resp_voice');
+ };
+ try{
+  const res=makeRes();await mediaHandler({method:'POST',headers:{'x-maxbot-media-token':token},body:{mensagem:'',attachment:attachment('voice.ogg','audio/ogg',ogg)}},res);
+  assert.equal(res.statusCode,200);assert.equal(res.body.thread_id,'resp_voice');assert.ok(reasoning);
+ }finally{globalThis.fetch=old;for(const [k,v] of [['OPENAI_API_KEY',prev.key],['MAXBOT_MEDIA_TOKEN',prev.token]]){if(v===undefined)delete process.env[k];else process.env[k]=v;}}
+});
