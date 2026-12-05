@@ -1,5 +1,6 @@
-export const MAXBOT_WHATSAPP_SIGNATURE = '🔹 MaxBot | Agente virtual de Gestão Condominial';
+export const MAXBOT_WHATSAPP_SIGNATURE = '🔹 MaxBot | Inteligência do Monções';
 const PREVIOUS_SIGNATURES = [
+  '🔹 MaxBot | Agente virtual de Gestão Condominial',
   '🔹 MaxBot | Assistente virtual do Edifício Monções',
   '🤖 MaxBot | Agente Virtual do Edifício Monções',
   '🔹 MaxBot | Agente de Gestão Condominial'
