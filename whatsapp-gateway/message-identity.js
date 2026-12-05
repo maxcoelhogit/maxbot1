@@ -1,15 +1,16 @@
-export const MAXBOT_WHATSAPP_SIGNATURE = '🔹 MaxBot | Assistente virtual do Edifício Monções';
-const PREVIOUS_SIGNATURE = '🤖 MaxBot | Agente Virtual do Edifício Monções';
-
+export const MAXBOT_WHATSAPP_SIGNATURE = '🔹 MaxBot | Agente virtual de Gestão Condominial';
+const PREVIOUS_SIGNATURES = [
+  '🔹 MaxBot | Assistente virtual do Edifício Monções',
+  '🤖 MaxBot | Agente Virtual do Edifício Monções',
+  '🔹 MaxBot | Agente de Gestão Condominial'
+];
 export function identifyAutomatedWhatsAppMessage(text) {
   let body = typeof text === 'string' ? text.trim() : '';
   if (!body) return '';
-  // Evita múltiplas assinaturas mesmo em respostas encaminhadas/duplicadas.
-  for (let i = 0; i < 5; i += 1) {
-    const prefix = [MAXBOT_WHATSAPP_SIGNATURE, PREVIOUS_SIGNATURE]
-      .find(signature => body.startsWith(signature));
+  for (let i=0;i<5;i+=1) {
+    const prefix=[MAXBOT_WHATSAPP_SIGNATURE,...PREVIOUS_SIGNATURES].find(signature=>body.startsWith(signature));
     if (!prefix) break;
-    body = body.slice(prefix.length).trimStart();
+    body=body.slice(prefix.length).trimStart();
   }
   return MAXBOT_WHATSAPP_SIGNATURE + '\n\n' + body;
 }
