@@ -346,7 +346,7 @@ async function handleMessage(message, upsertType) {
     let answer;
     if (media) {
       try {
-        answer = await callMaxBot(jid, body || "Anexo enviado sem legenda.", media, message);
+        answer = await callMaxBot(jid, body, media, message);
       } catch (error) {
         if (getChatMode(jid) !== "bot" || error?.code === "human_paused") {
           appendHumanContext(jid, "Contato", contextBody);
