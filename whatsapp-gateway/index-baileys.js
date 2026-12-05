@@ -2,6 +2,7 @@ import express from "express";
 import QRCode from "qrcode";
 import makeWASocket, {
   Browsers,
+  downloadMediaMessage,
   DisconnectReason,
   fetchLatestWaWebVersion,
   useMultiFileAuthState
@@ -11,9 +12,14 @@ import P from "pino";
 import fs from "fs";
 import path from "path";
 import { identifyAutomatedWhatsAppMessage } from "./message-identity.js";
+import { describeMedia, createMediaProcessor, createChatQueue } from "./media-transport.js";
+import { mediaFailureMessage } from "./media-format.js";
 
 const PORT = Number(process.env.PORT || 3000);
 const MAXBOT_API_URL = process.env.MAXBOT_API_URL || "https://maxbot-gamma.vercel.app/api/chat";
+const MEDIA_ENABLED = process.env.MAXBOT_MEDIA_ENABLED === "true";
+const MEDIA_TOKEN = process.env.MAXBOT_MEDIA_TOKEN || "";
+const MEDIA_API_URL = process.env.MAXBOT_MEDIA_API_URL || MAXBOT_API_URL.replace(/\/api\/chat(?:\.js)?$/, "/api/media-chat");
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN || "";
 const AUTH_PATH = process.env.BAILEYS_AUTH_PATH || "/data/baileys-auth-v2";
 const STATE_PATH = process.env.BAILEYS_STATE_PATH || "/data/state-baileys.json";
@@ -32,6 +38,13 @@ let reconnectTimer = null;
 let openedAt = 0;
 
 const pendingBotSends = new Map();
+const enqueueIncoming = createChatQueue();
+const processMedia = createMediaProcessor({
+  apiUrl: MEDIA_API_URL, token: MEDIA_TOKEN,
+  download: message => downloadMediaMessage(message, "stream", {}, {
+    logger, reuploadRequest: m => sock.updateMediaMessage(m)
+  })
+});
 const state = loadState();
 if (!state.chats) state.chats = {};
 if (!state.threads) state.threads = {};
@@ -210,26 +223,34 @@ function extractText(content) {
   ).trim();
 }
 
-async function callMaxBot(chatId, text) {
+async function callMaxBot(chatId, text, media = null, message = null) {
   const hadHumanContext =
     Array.isArray(state.humanContext[chatId]) &&
     state.humanContext[chatId].length > 0;
 
   const mensagem = buildMaxBotInput(chatId, text);
 
-  const resp = await fetch(MAXBOT_API_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      mensagem,
-      thread_id: state.threads[chatId] || null
-    })
-  });
+  let data;
+  if (media) {
+    data = await processMedia(message, media, { mensagem, thread_id: state.threads[chatId] || null },
+      () => getChatMode(chatId) === "bot");
+    // A human may have taken over while downloading or interpreting; do not advance that chat or send.
+    if (getChatMode(chatId) !== "bot") return "";
+  } else {
+    const resp = await fetch(MAXBOT_API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mensagem,
+        thread_id: state.threads[chatId] || null
+      })
+    });
 
-  const data = await resp.json().catch(() => ({}));
+    data = await resp.json().catch(() => ({}));
 
-  if (!resp.ok) {
-    throw new Error(data?.erro || `MaxBot respondeu HTTP ${resp.status}`);
+    if (!resp.ok) {
+      throw new Error(data?.erro || `MaxBot respondeu HTTP ${resp.status}`);
+    }
   }
 
   if (data.thread_id) {
@@ -260,8 +281,10 @@ async function handleMessage(message, upsertType) {
     const jid = message?.key?.remoteJid;
     if (isIgnoredJid(jid)) return;
 
-    const body = extractText(message.message);
-    if (!body) return;
+    const media = MEDIA_ENABLED ? describeMedia(message) : null;
+    const body = media?.blocked === "view_once" ? "" : extractText(message.message);
+    if (!body && !media) return;
+    const contextBody = media ? (body ? body + "\n[Anexo recebido; não analisado durante atendimento humano.]" : "[Anexo recebido; não analisado durante atendimento humano.]") : body;
 
     const ts = messageTimestamp(message);
     if (openedAt && ts && ts < openedAt - 120) {
@@ -286,19 +309,19 @@ async function handleMessage(message, upsertType) {
 
       markProcessed(message);
 
-      if (body.toLowerCase() === "#bot on") {
+      if (!media && body.toLowerCase() === "#bot on") {
         setChatMode(jid, "bot", 0);
         console.log("Bot ativado manualmente:", jid);
         return;
       }
 
-      if (body.toLowerCase() === "#bot off") {
+      if (!media && body.toLowerCase() === "#bot off") {
         setChatMode(jid, "human", Number.MAX_SAFE_INTEGER);
         console.log("Bot desativado manualmente:", jid);
         return;
       }
 
-      appendHumanContext(jid, "Condomínio (atendimento humano)", body);
+      appendHumanContext(jid, "Condomínio (atendimento humano)", contextBody);
       pauseForHuman(jid);
       console.log(`Atendimento humano detectado em ${jid}; bot pausado por ${HUMAN_PAUSE_MINUTES} min.`);
       return;
@@ -307,7 +330,7 @@ async function handleMessage(message, upsertType) {
     markProcessed(message);
 
     if (getChatMode(jid) !== "bot") {
-      appendHumanContext(jid, "Contato", body);
+      appendHumanContext(jid, "Contato", contextBody);
       console.log("Mensagem recebida e memorizada durante atendimento humano:", jid);
       return;
     }
@@ -318,7 +341,31 @@ async function handleMessage(message, upsertType) {
       id: message.key.id
     });
 
-    const answer = await callMaxBot(jid, body);
+    let answer;
+    if (media) {
+      try {
+        answer = await callMaxBot(jid, body || "Anexo enviado sem legenda.", media, message);
+      } catch (error) {
+        if (getChatMode(jid) !== "bot" || error?.code === "human_paused") {
+          appendHumanContext(jid, "Contato", contextBody);
+          return;
+        }
+        const notice = mediaFailureMessage(error?.code);
+        // If the caption contains a question or emergency, do not discard the text on media failure.
+        if (body) {
+          try {
+            const textAnswer = await callMaxBot(jid, body);
+            answer = [textAnswer, notice].filter(Boolean).join("\n\n");
+          } catch { answer = notice; }
+        } else answer = notice;
+      }
+      if (getChatMode(jid) !== "bot") {
+        appendHumanContext(jid, "Contato", contextBody);
+        return;
+      }
+    } else {
+      answer = await callMaxBot(jid, body);
+    }
     if (!answer) {
       console.warn("MaxBot retornou resposta vazia:", jid);
       return;
@@ -418,9 +465,14 @@ async function connectWhatsApp() {
 
   sock.ev.on("messages.upsert", async ({ messages, type }) => {
     console.log(`Baileys messages.upsert: ${messages.length} mensagem(ns), tipo ${type}`);
-    for (const message of messages) {
-      await handleMessage(message, type);
+    if (!MEDIA_ENABLED) {
+      for (const message of messages) await handleMessage(message, type);
+      return;
     }
+    // No concurrent turns from one contact; own messages remain immediate for human takeover.
+    await Promise.all(messages.map(message => message?.key?.fromMe
+      ? handleMessage(message, type)
+      : enqueueIncoming(message?.key?.remoteJid || "", () => handleMessage(message, type))));
   });
 }
 
@@ -430,7 +482,8 @@ app.get("/health", (_req, res) => {
     transport: "baileys",
     whatsappReady,
     authenticated,
-    qrPending: Boolean(latestQr)
+    qrPending: Boolean(latestQr),
+    multimodalEnabled: MEDIA_ENABLED && MEDIA_TOKEN.length >= 32
   });
 });
 
