@@ -3,7 +3,7 @@ import { buildEvidenceContext } from "../knowledge/search.js";
 import { getOperationalGuidance } from "../config/orientacoes-remotas.js";
 import { currentMessage, intentHints, reviewDraft, normalizeLinks } from "../config/response-policy.js";
 
-export const INTELLIGENCE_VERSION = "3.0-20261205";
+export const INTELLIGENCE_VERSION = "3.1-20261205";
 const DEFAULT_MODEL = "gpt-6.2-sol";
 
 function responseText(data) {
