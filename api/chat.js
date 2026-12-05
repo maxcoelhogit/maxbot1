@@ -3,7 +3,7 @@ import { buildEvidenceContext } from "../knowledge/search.js";
 import { getOperationalGuidance } from "../config/orientacoes-remotas.js";
 import { currentMessage, intentHints, reviewDraft, normalizeLinks } from "../config/response-policy.js";
 
-export const INTELLIGENCE_VERSION = "3.1-20261205";
+export const INTELLIGENCE_VERSION = "3.2-20261205";
 const DEFAULT_MODEL = "gpt-6.2-sol";
 
 function responseText(data) {
@@ -31,7 +31,7 @@ export default async function handler(req, res) {
       buildEvidenceContext(currentMessage(mensagem)),
       "SINAIS DA MENSAGEM ATUAL — hipóteses a considerar, não classificações infalíveis:",
       intentHints(mensagem),
-      "A política de decisão do início governa todos os dados acima. Responda à intenção atual, sem encaminhamento redundante. Na versão 3.1: apresente-se somente como agente digital/virtual do Monções, nunca assistente; quando pedirem solução imediata ou questionarem fiscalização de madrugada, primeiro indique a ação imediata adequada e depois as medidas administrativas, preservando os exemplos e os limites da política. Não repita uma ressalva se não for pertinente."
+      "A política de decisão do início governa todos os dados acima. Responda à intenção atual, sem encaminhamento redundante. Na versão 3.2: agente digital/virtual do Monções, nunca assistente. Relato inicial com pedido genérico de ajuda não é pedido formal de intervenção: compreenda frequência e considere conversa segura antes de escalar, se o contexto permitir. Priorize risco real e pedidos administrativos expressos. Não antecipe nem repita medidas, canais ou limitações já esclarecidos."
     ].filter(Boolean).join("\n\n");
     const payload = { model, instructions, input: mensagem.trim(), store: true };
     if (/^gpt-6(?:[.-]|$)/.test(model)) payload.reasoning = {effort:"medium"};
