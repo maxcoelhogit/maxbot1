@@ -1,6 +1,18 @@
 {
   "version": 2,
   "rewrites": [
-    { "source": "/api/chat", "destination": "/api/chat.js" }
-  ]
+    {
+      "source": "/api/chat",
+      "destination": "/api/chat.js"
+    },
+    {
+      "source": "/api/media-chat",
+      "destination": "/api/media-chat.js"
+    }
+  ],
+  "functions": {
+    "api/media-chat.js": {
+      "maxDuration": 180
+    }
+  }
 }
