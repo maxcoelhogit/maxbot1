@@ -72,6 +72,8 @@ export default async function handler(req, res) {
       return res.status(503).json({erro:"Não foi possível formular uma resposta segura no momento."});
     }
     answer=normalizeLinks(answer,mensagem);
+    // Non-sensitive diagnostic: actual upstream model, when reported, no conversation data.
+    res.setHeader("X-MaxBot-Model", String(result.data.model || payload.model));
     return res.status(200).json({resposta:answer,thread_id:result.data.id});
   } catch (error) {
     console.error("MaxBot internal error", error?.name || "unknown");
