@@ -120,10 +120,11 @@ test('backend mantém contrato previous_response_id/thread_id e injeta apenas fo
   }
 });
 
-test('identidade visual azul remove o robô vermelho e mantém idempotência de assinatura antiga', () => {
-  assert.match(MAXBOT_WHATSAPP_SIGNATURE, /^🔹 MaxBot/);
+test('identidade visual minimalista mantém compatibilidade com assinaturas antigas', () => {
+  assert.equal(MAXBOT_WHATSAPP_SIGNATURE, 'MaxBot • Inteligência do Monções');
   const newlines = String.fromCharCode(10, 10);
   const old = '🤖 MaxBot | Agente Virtual do Edifício Monções' + newlines + 'Mensagem de teste';
+  assert.equal(identifyAutomatedWhatsAppMessage('🔹 MaxBot | Inteligência do Monções' + newlines + 'Mensagem de teste'), MAXBOT_WHATSAPP_SIGNATURE + newlines + 'Mensagem de teste');
   assert.equal(identifyAutomatedWhatsAppMessage(old),
     MAXBOT_WHATSAPP_SIGNATURE + newlines + 'Mensagem de teste');
 });
