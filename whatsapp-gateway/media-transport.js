@@ -24,7 +24,7 @@ export function describeMedia(message) {
  }
  return null;
 }
-export function createMediaProcessor({download,fetcher=fetch,apiUrl,token,maxConcurrent=2,downloadTimeoutMs=25_000,requestTimeoutMs=145_000}){
+export function createMediaProcessor({download,fetcher=fetch,apiUrl,token,maxConcurrent=2,downloadTimeoutMs=25_000,requestTimeoutMs=175_000}){
  let active=0;
  return async function processMedia(message,descriptor,{mensagem,thread_id},canContinue=()=>true){
   if(descriptor.blocked)throw new MediaError(descriptor.blocked);
