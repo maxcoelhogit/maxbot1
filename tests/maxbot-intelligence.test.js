@@ -93,7 +93,7 @@ test('API revisa a resposta sem encadear rascunho rejeitado',async()=>{
   assert.equal(captured[1].previous_response_id,'resp_prior');
   assert.equal(captured[1].input,captured[0].input);
   assert.equal(res.body.thread_id,'resp_accepted');
-  assert.equal(res.headers['X-MaxBot-Intelligence'],'3.1-20261205');
+  assert.equal(res.headers['X-MaxBot-Intelligence'],'3.2-20261205');
  } finally {
   globalThis.fetch=old; if(key===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=key;
   if(model===undefined)delete process.env.OPENAI_MODEL;else process.env.OPENAI_MODEL=model;
@@ -104,4 +104,30 @@ test('3.1 preserves old signature compatibility and requires equal, safe adminis
  assert.equal(identifyAutomatedWhatsAppMessage('🔹 MaxBot | Agente virtual de Gestão Condominial\n\nOlá'),MAXBOT_WHATSAPP_SIGNATURE+'\n\nOlá');
  assert.equal(MAXBOT_WHATSAPP_SIGNATURE,'🔹 MaxBot | Inteligência do Monções');
  for(const phrase of ['Não intimide','prazo razoável e proporcional','não exerce poder de polícia','PRIMEIRO a ação imediata','Não é obrigação','Comissão Fiscal','22h–8h','22h–7h','não possui serviço de fiscalização presencial 24 horas']) assert.ok(MAXBOT_SYSTEM_PROMPT.includes(phrase),phrase);
+});
+
+test('3.2 generic neighbor help is not a formal intervention request',()=>{
+ const q='Max, Meu vizinho está fazendo muito barulho. Poderia fazer alguma coisa?';
+ assert.equal(signals(q).noise,true);
+ assert.match(intentHints(q),/pedido genérico de ajuda/);
+ assert.ok(reviewDraft('Não consigo intervir diretamente. Registre a ocorrência no portal.',q).length);
+ assert.deepEqual(reviewDraft('Entendo. Isso tem acontecido com frequência? Você já conversou com seu vizinho? Se for seguro, uma conversa tranquila pode ajudar.',q),[]);
+});
+test('3.2 no initial dialogue hint after explicit refusal, recurrence, risk or formal request',()=>{
+ for(const q of [
+ 'Meu vizinho está fazendo barulho e já conversei com ele',
+ 'Meu vizinho está fazendo muito barulho e não quero falar com ele',
+ 'Meu vizinho está fazendo barulho e me ameaçou',
+ 'Meu vizinho está fazendo barulho. Quero formalizar uma reclamação.',
+ 'Meu vizinho está fazendo barulho todos os dias',
+ 'Meu vizinho está fazendo barulho, quero que o síndico resolva agora'
+ ]) assert.equal(signals(q).noise,false,q);
+});
+test('3.2 preserves explicit emergency and administrative rights',()=>{
+ assert.equal(signals('Tem uma pessoa presa no elevador').emergency,true);
+ assert.match(MAXBOT_SYSTEM_PROMPT,/Não são etapas obrigatórias/);
+ assert.match(MAXBOT_SYSTEM_PROMPT,/ausência de solução imediata não caracteriza/);
+ assert.match(MAXBOT_SYSTEM_PROMPT,/não reinicie o roteiro/);
+ assert.match(MAXBOT_SYSTEM_PROMPT,/Não introduza polícia, formulário ou sanções nessa primeira resposta/);
+ assert.equal(MAXBOT_WHATSAPP_SIGNATURE,'🔹 MaxBot | Inteligência do Monções');
 });
