@@ -253,6 +253,8 @@ async function callMaxBot(chatId, text, media = null, message = null) {
     }
   }
 
+  if (MEDIA_ENABLED && getChatMode(chatId) !== "bot") return "";
+
   if (data.thread_id) {
     state.threads[chatId] = data.thread_id;
     saveState();
@@ -297,7 +299,7 @@ async function handleMessage(message, upsertType) {
       const pending = pendingBotSends.get(jid);
 
       if (
-        pending &&
+        !media && pending &&
         pending.body === body &&
         Date.now() - pending.createdAt < 30000
       ) {
@@ -365,6 +367,10 @@ async function handleMessage(message, upsertType) {
       }
     } else {
       answer = await callMaxBot(jid, body);
+    }
+    if (MEDIA_ENABLED && getChatMode(jid) !== "bot") {
+      appendHumanContext(jid, "Contato", contextBody);
+      return;
     }
     if (!answer) {
       console.warn("MaxBot retornou resposta vazia:", jid);
