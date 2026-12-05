@@ -102,7 +102,7 @@ test('API revisa a resposta sem encadear rascunho rejeitado',async()=>{
 
 test('3.1 preserves old signature compatibility and requires equal, safe administrative guidance',()=>{
  assert.equal(identifyAutomatedWhatsAppMessage('🔹 MaxBot | Agente virtual de Gestão Condominial\n\nOlá'),MAXBOT_WHATSAPP_SIGNATURE+'\n\nOlá');
- assert.equal(MAXBOT_WHATSAPP_SIGNATURE,'🔹 MaxBot | Inteligência do Monções');
+ assert.equal(MAXBOT_WHATSAPP_SIGNATURE,'MaxBot • Inteligência do Monções');
  for(const phrase of ['Não intimide','prazo razoável e proporcional','não exerce poder de polícia','PRIMEIRO a ação imediata','Não é obrigação','Comissão Fiscal','22h–8h','22h–7h','não possui serviço de fiscalização presencial 24 horas']) assert.ok(MAXBOT_SYSTEM_PROMPT.includes(phrase),phrase);
 });
 
@@ -129,5 +129,5 @@ test('3.2 preserves explicit emergency and administrative rights',()=>{
  assert.match(MAXBOT_SYSTEM_PROMPT,/ausência de solução imediata não caracteriza/);
  assert.match(MAXBOT_SYSTEM_PROMPT,/não reinicie o roteiro/);
  assert.match(MAXBOT_SYSTEM_PROMPT,/Não introduza polícia, formulário ou sanções nessa primeira resposta/);
- assert.equal(MAXBOT_WHATSAPP_SIGNATURE,'🔹 MaxBot | Inteligência do Monções');
+ assert.equal(MAXBOT_WHATSAPP_SIGNATURE,'MaxBot • Inteligência do Monções');
 });
