@@ -207,3 +207,32 @@ test('native text rejects empty or malformed RTF and marks truncation',()=>{
  assert.equal(readNativeText(file).truncated,true);
  assert.equal(readNativeText(file).text.length,MAX_NATIVE_TEXT_CHARS);
 });
+
+test('media conversation retries one explicit 5xx from reasoning provider without advancing rejected turn',async()=>{
+ const prev={key:process.env.OPENAI_API_KEY,token:process.env.MAXBOT_MEDIA_TOKEN,model:process.env.OPENAI_MODEL},old=globalThis.fetch,requests=[];
+ process.env.OPENAI_API_KEY='test-key';process.env.MAXBOT_MEDIA_TOKEN=token;delete process.env.OPENAI_MODEL;
+ globalThis.fetch=async(url,opts)=>{
+  if(String(url).includes('docs.google.com'))return {ok:false,status:503};
+  const p=JSON.parse(opts.body);requests.push(p);
+  if(requests.length===1)return output('Documento descreve uma mola de portão.','resp_extraction');
+  if(requests.length===2)return {ok:false,status:500,json:async()=>({error:{code:'server_error'}})};
+  return output('O documento descreve uma mola de portão.','resp_ok');
+ };
+ try{
+  const res=makeRes();await mediaHandler({method:'POST',headers:{'x-maxbot-media-token':token},body:{mensagem:'O que há no PDF?',thread_id:'resp_prior',attachment:attachment('x.pdf','application/pdf',pdf)}},res);
+  assert.equal(res.statusCode,200);assert.equal(res.body.thread_id,'resp_ok');assert.equal(requests.length,3);
+  assert.equal(requests[1].previous_response_id,'resp_prior');assert.deepEqual(requests[2],requests[1]);
+ }finally{globalThis.fetch=old;for(const [k,v] of [['OPENAI_API_KEY',prev.key],['MAXBOT_MEDIA_TOKEN',prev.token],['OPENAI_MODEL',prev.model]]){if(v===undefined)delete process.env[k];else process.env[k]=v;}}
+});
+test('media reasoning does not retry quota failures',async()=>{
+ const prev={key:process.env.OPENAI_API_KEY,token:process.env.MAXBOT_MEDIA_TOKEN},old=globalThis.fetch;let calls=0;
+ process.env.OPENAI_API_KEY='test-key';process.env.MAXBOT_MEDIA_TOKEN=token;
+ globalThis.fetch=async(url,opts)=>{
+  if(String(url).includes('docs.google.com'))return {ok:false,status:503};
+  calls++;return calls===1?output('Anexo informa preço de R$ 123,00.','resp_extract'):{ok:false,status:429,json:async()=>({error:{code:'insufficient_quota'}})};
+ };
+ try{
+  const res=makeRes();await mediaHandler({method:'POST',headers:{'x-maxbot-media-token':token},body:{mensagem:'Qual o preço?',attachment:attachment('x.pdf','application/pdf',pdf)}},res);
+  assert.equal(res.statusCode,429);assert.equal(calls,2);
+ }finally{globalThis.fetch=old;for(const [k,v] of [['OPENAI_API_KEY',prev.key],['MAXBOT_MEDIA_TOKEN',prev.token]]){if(v===undefined)delete process.env[k];else process.env[k]=v;}}
+});
