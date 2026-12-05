@@ -50,16 +50,23 @@ export async function handleChat(req,res,observation=null) {
     const payload = { model, instructions, input, store: true };
     if (/^gpt-6(?:[.-]|$)/.test(model)) payload.reasoning = {effort:"medium"};
     if (previousResponseId) payload.previous_response_id = previousResponseId;
+    const mediaReasoningDeadline = observation ? Date.now()+100_000 : 0;
     async function request(candidate) {
       const upstream = await fetch("https://api.openai.com/v1/responses", {
         method:"POST",
         headers:{"Content-Type":"application/json",Authorization:`Bearer ${openaiKey}`},
         body:JSON.stringify(candidate),
-        ...(observation ? {signal:AbortSignal.timeout(50_000)} : {})
+        ...(observation ? {signal:AbortSignal.timeout(Math.max(1,Math.min(50_000,mediaReasoningDeadline-Date.now())))} : {})
       });
       return {status:upstream.status,ok:upstream.ok,data:await upstream.json()};
     }
     let result=await request(payload);
+    // A single bounded retry for an explicit transient provider failure on a media turn.
+    // Never retry quota/authentication errors, ambiguous network timeouts, or ordinary text turns.
+    if(observation && [500,502,503,504].includes(result.status) && mediaReasoningDeadline-Date.now()>10_000) {
+      await new Promise(resolve=>setTimeout(resolve,250));
+      result=await request(payload);
+    }
     // Explicit model-access fallback only; never silently mask quota, authentication or arbitrary failures.
     if(!result.ok && !process.env.OPENAI_MODEL && (result.data?.error?.code==="model_not_found" || result.data?.error?.code==="model_not_available")) {
       console.warn("MaxBot: requested default model unavailable; using configured compatibility fallback");
