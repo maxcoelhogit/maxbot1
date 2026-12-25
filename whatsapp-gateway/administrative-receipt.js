@@ -8,6 +8,19 @@ const PHONE = /^55[1-9]\d9\d{8}$/;
 const ID = /^3EB0[0-9A-F]{18}$/;
 const messageId = protocol => "3EB0" + createHash("sha256").update("moncoes-admin-receipt-v1:"+protocol).digest("hex").slice(0,18).toUpperCase();
 
+// Only trust a single positive answer to a lookup of the full submitted phone.
+// Never query a second number or construct a different destination for sending.
+export function confirmedRecipient(phone, found) {
+  if (!PHONE.test(phone) || !Array.isArray(found) || found.length !== 1 ||
+      found[0]?.exists !== true) return null;
+  const jid = found[0].jid;
+  if (jid === phone + "@s.whatsapp.net") return {jid, match:"exact"};
+  if (jid === phone.slice(0,4) + phone.slice(5) + "@s.whatsapp.net") {
+    return {jid, match:"br_canonical"};
+  }
+  return null;
+}
+
 export function createAdministrativeReceipt({ token = "", directory, getSocket }) {
   let busy = false;
   const enabled = token.length >= 32;
@@ -26,7 +39,25 @@ export function createAdministrativeReceipt({ token = "", directory, getSocket }
     try { return fs.existsSync(file(id)); } catch { return false; }
   }
   function install(app, json) {
-    app.get("/admin/receipt/status", authenticate, (_req,res)=>res.json({ok:true,version:1,ready:Boolean(getSocket())}));
+    app.get("/admin/receipt/status", authenticate, (_req,res)=>res.json({ok:true,version:1,revision:"1.7",ready:Boolean(getSocket())}));
+    // Authenticated preflight, no PDF, no reservation, no side effects on delivery.
+    app.post("/admin/receipt/check", authenticate, json({limit:"1kb"}), async (req,res)=>{
+      const {protocol,phone}=req.body || {};
+      if(typeof protocol!=="string" || !PROTOCOL.test(protocol) ||
+         typeof phone!=="string" || !PHONE.test(phone)) return fail(res,400,"invalid_input");
+      if(busy) return fail(res,429,"busy");
+      busy=true;
+      try {
+        if(fs.existsSync(file(messageId(protocol)))) return fail(res,409,"already_reserved");
+        const socket=getSocket();
+        if(!socket) return fail(res,503,"not_connected");
+        const target=confirmedRecipient(phone,await socket.onWhatsApp(phone));
+        if(!target) return fail(res,422,"number_not_confirmed_by_whatsapp");
+        if(getSocket()!==socket) return fail(res,503,"connection_changed");
+        return res.json({ok:true,code:"confirmed",match:target.match});
+      } catch { return fail(res,503,"unavailable"); }
+      finally { busy=false; }
+    });
     app.post("/admin/receipt", authenticate, json({limit:"1450kb"}), async (req,res)=>{
       const {protocol,phone,pdfBase64}=req.body || {};
       if(typeof protocol!=="string" || !PROTOCOL.test(protocol) || typeof phone!=="string" || !PHONE.test(phone) ||
@@ -41,9 +72,9 @@ export function createAdministrativeReceipt({ token = "", directory, getSocket }
         if(fs.existsSync(marker)) return fail(res,409,"already_reserved");
         const socket=getSocket();
         if(!socket) return fail(res,503,"not_connected");
-        const jid=phone+"@s.whatsapp.net";
-        const found=await socket.onWhatsApp(phone);
-        if(!Array.isArray(found)||!found.some(x=>x.exists===true&&x.jid===jid)) return fail(res,422,"number_not_confirmed_by_whatsapp");
+        const target=confirmedRecipient(phone,await socket.onWhatsApp(phone));
+        if(!target) return fail(res,422,"number_not_confirmed_by_whatsapp");
+        const {jid}=target;
         if(getSocket()!==socket) return fail(res,503,"connection_changed");
         fs.mkdirSync(directory,{recursive:true,mode:0o700});
         // Persist before sending; never retry an uncertain delivery. No phone or PDF stored.
@@ -53,7 +84,7 @@ export function createAdministrativeReceipt({ token = "", directory, getSocket }
           caption:"Edifício Monções • Administração\n\nSua manifestação foi recebida e registrada.\nRegistro: "+protocol+"\nO comprovante segue em anexo."},{messageId:id});
         if(result?.key?.id!==id) return fail(res,502,"delivery_uncertain");
         fs.writeFileSync(marker,"sent",{mode:0o600});
-        return res.json({ok:true,code:"submitted"});
+        return res.json({ok:true,code:"submitted",match:target.match});
       } catch {return fail(res,reserved?502:503,reserved?"delivery_uncertain":"unavailable");}
       finally {busy=false;}
     });
