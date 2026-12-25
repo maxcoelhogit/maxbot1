@@ -44,3 +44,36 @@ test("isolated admin route, exact PDF, persistent idempotency and fromMe echo",a
   assert.deepEqual(await (await fetch(url+"/old",{method:"POST",headers:{"Content-Type":"application/json"},body:'{"old":true}'})).json(),{old:true});
  }finally{await new Promise(resolve=>server.close(resolve));fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test("Brazilian canonical response, rejection of ambiguous results and preflight without delivery",async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),"mon-receipt-check-"));
+ const token="x".repeat(48),phone="5592999990000",protocol="MON-TESTE-ATD-9999";
+ const jid="559299990000@s.whatsapp.net", good={exists:true,jid};
+ let calls=0, answers=[];
+ const sock={onWhatsApp:async p=>{assert.equal(p,phone);return answers;},
+   sendMessage:async (to,payload,{messageId})=>{calls++;assert.equal(to,jid);return {key:{id:messageId}};}};
+ const service=createAdministrativeReceipt({token,directory:dir,getSocket:()=>sock});
+ const app=express();service.install(app,express.json);
+ const server=app.listen(0,"127.0.0.1");
+ await new Promise(resolve=>server.once("listening",resolve));
+ const url="http://127.0.0.1:"+server.address().port+"/admin/receipt";
+ const post=(suffix,secret=token)=>fetch(url+suffix,{method:"POST",headers:{"Content-Type":"application/json","x-mon-receipt-token":secret},
+   body:JSON.stringify({protocol,phone,...(suffix?{}:{pdfBase64:Buffer.from("%PDF-1.4").toString("base64")})})});
+ try{
+   assert.equal((await post("/check","bad")).status,401);
+   for(const result of [null,[],[{...good,exists:false}],[{...good,jid:"551299990000@s.whatsapp.net"}],
+     [{...good,jid:"559299990000@lid"}],[{...good,jid:"559299990001@s.whatsapp.net"}],[good,{exists:true,jid:phone+"@s.whatsapp.net"}]]){
+     answers=result;
+     assert.equal((await post("/check")).status,422);
+     assert.equal((await post("")).status,422);
+   }
+   answers=[good];
+   assert.equal((await (await post("/check")).json()).match,"br_canonical");
+   assert.equal(calls,0);
+   assert.deepEqual(fs.readdirSync(dir),[]);
+   assert.equal((await post("")).status,200);
+   assert.equal((await post("/check")).status,409);
+   assert.equal((await post("")).status,409);
+   assert.equal(calls,1);
+ } finally {await new Promise(resolve=>server.close(resolve));fs.rmSync(dir,{recursive:true,force:true});}
+});
