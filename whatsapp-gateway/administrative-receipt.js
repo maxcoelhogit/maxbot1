@@ -40,6 +40,37 @@ export function createAdministrativeReceipt({ token = "", directory, getSocket }
   }
   function install(app, json) {
     app.get("/admin/receipt/status", authenticate, (_req,res)=>res.json({ok:true,version:1,revision:"1.7",ready:Boolean(getSocket())}));
+    // Short-lived single approved action. No resident data or message in the source.
+    app.post("/admin/receipt/reply",authenticate,json({limit:"6kb"}),async(req,res)=>{
+      const {nonce,protocol,phone,text,check}=req.body||{};
+      if(Date.now()>Date.parse("2026-12-25T17:00:00Z")) return fail(res,410,"expired");
+      if(typeof check!=="boolean" || typeof protocol!=="string" || !PROTOCOL.test(protocol) ||
+         typeof phone!=="string" || !PHONE.test(phone) || typeof text!=="string" ||
+         typeof nonce!=="string" || !/^[0-9a-f]{32}$/.test(nonce)) return fail(res,400,"invalid");
+      const digest=createHash("sha256").update([nonce,protocol,phone,text].join("\n")).digest("hex");
+      if(digest!=="991dfedd198f663f2e6537443969383b00cec19512bf2a5cdd5778485e30f1e5")return fail(res,403,"not_approved");
+      const id=messageId("reply:"+protocol), marker=file(id);
+      if(busy)return fail(res,429,"busy");
+      let reserved=false;
+      busy=true;
+      try {
+        if(fs.existsSync(marker))return fail(res,409,"already_reserved");
+        if(fs.readFileSync(file(messageId(protocol)),"utf8")!=="sent")return fail(res,412,"no_receipt");
+        const socket=getSocket();
+        if(!socket)return fail(res,503,"not_connected");
+        const target=confirmedRecipient(phone,await socket.onWhatsApp(phone));
+        if(!target||target.match!=="br_canonical")return fail(res,422,"unconfirmed");
+        if(socket!==getSocket())return fail(res,503,"connection_changed");
+        if(check)return res.json({ok:true,code:"confirmed"});
+        try{fs.writeFileSync(marker,"reserved",{flag:"wx",mode:0o600});reserved=true;}
+        catch(e){if(e.code==="EEXIST")return fail(res,409,"already_reserved");throw e;}
+        const result=await socket.sendMessage(target.jid,{text},{messageId:id});
+        if(result?.key?.id!==id)return fail(res,502,"delivery_uncertain");
+        fs.writeFileSync(marker,"sent",{mode:0o600});
+        return res.json({ok:true,code:"submitted",id});
+      }catch{return fail(res,reserved?502:503,reserved?"delivery_uncertain":"unavailable");}
+      finally{busy=false;}
+    });
     // Authenticated preflight, no PDF, no reservation, no side effects on delivery.
     app.post("/admin/receipt/check", authenticate, json({limit:"1kb"}), async (req,res)=>{
       const {protocol,phone}=req.body || {};
